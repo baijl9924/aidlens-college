@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var s = localStorage.getItem('aidlens-color-scheme');
+      if (s === 'light' || s === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (_) {}
+  </script>
+  <meta name="description" content="Decode college financial aid letters, expose disguised loans, compare 4-year net cost and 10-year ROI, optimize borrowing via the live GradBuddy Plan API, and draft data-backed appeal letters.">
+  <title>AidLens — Financial Aid Decoder &amp; GradBuddy Optimizer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6f5c'/%3E%3Cpath d='M8 22l5-12h6l5 12h-3.4l-1-2.8h-7.2L11.4 22zm5.5-5.6h5L16 9.8z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <svg class="brand-mark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="var(--brand)"></rect>
+          <path d="M8.5 22.5L13.2 10h5.6l4.7 12.5h-3.2l-1-2.8h-6.6l-1 2.8zm5.1-5.5h4.8L16 10.6z" fill="var(--brand-ink)"></path>
+        </svg>
+        <div>
+          <p class="brand-title">AidLens</p>
+          <p class="brand-subtitle">Financial aid decoder &amp; true-net-cost comparator</p>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="Primary actions">
+        <button type="button" id="btn-api-status" class="status-pill" aria-label="Open GradBuddy API wire log and connection settings">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="api-status-label">GradBuddy: Probing</span>
+        </button>
+        <button type="button" id="btn-paste-open" class="btn btn-primary">+ Paste Letter</button>
+        <button type="button" id="btn-theme-toggle" class="btn btn-ghost" aria-label="Toggle color theme">
+          <span class="theme-icon-dark" aria-hidden="true">Dark</span>
+          <span class="theme-icon-light" aria-hidden="true">Light</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-content">
+    <section class="intro-row" aria-label="Overview metrics">
+      <div class="intro-copy">
+        <h1>See what college actually costs after stripping out disguised loans.</h1>
+        <p class="lead">
+          Paste any financial aid award letter or inspect four realistic offers paired with the live
+          <a href="https://uat.gradbuddy.io/developers" target="_blank" rel="noopener noreferrer">GradBuddy Plan API</a>
+          (<code>highs-wasm</code> solver, no key needed).
+        </p>
+      </div>
+      <div id="kpi-grid" class="kpi-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="workspace-tabs" aria-label="AidLens analysis views">
+      <div class="tablist" role="tablist" aria-label="Analysis sections">
+        <button type="button" role="tab" id="tab-compare" aria-selected="true" tabindex="0" data-panel="panel-compare">
+          Decode &amp; Compare
+        </button>
+        <button type="button" role="tab" id="tab-roi" aria-selected="false" tabindex="-1" data-panel="panel-roi">
+          4-Yr Cost &amp; 10-Yr ROI
+        </button>
+        <button type="button" role="tab" id="tab-gradbuddy" aria-selected="false" tabindex="-1" data-panel="panel-gradbuddy">
+          GradBuddy Optimizer
+        </button>
+        <button type="button" role="tab" id="tab-appeal" aria-selected="false" tabindex="-1" data-panel="panel-appeal">
+          Appeal Letter
+        </button>
+      </div>
+
+      <!-- TAB 1: DECODE & COMPARE -->
+      <div id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" class="tab-panel">
+        <div class="panel-inner">
+          <div id="trap-banner" class="trap-banner" role="status"></div>
+
+          <div class="section-head">
+            <div>
+              <h2>Offer Cards &amp; Transparency Audit</h2>
+              <p class="muted">Free gift aid reduces price. Work-study, Federal Loans, and Parent/Grad PLUS do not.</p>
+            </div>
+            <div class="toolbar-inline">
+              <button type="button" id="btn-reset-presets" class="btn btn-secondary btn-sm">Load 4 Sample Offers</button>
+              <button type="button" id="btn-export-json-top" class="btn btn-ghost btn-sm">Export JSON</button>
+            </div>
+          </div>
+
+          <div id="offer-cards" class="offer-cards"></div>
+
+          <article class="card chart-card">
+            <div class="card-head">
+              <div>
+                <h3>Annual Cost of Attendance vs. Aid Reality</h3>
+                <p class="muted">Hover any bar segment for exact figures. Compare how much of each "aid" package is actually debt.</p>
+              </div>
+            </div>
+            <div id="cost-chart-slot" class="chart-slot"></div>
+          </article>
+
+          <article class="card table-card">
+            <div class="card-head">
+              <div>
+                <h3 id="compare-table-caption">Side-by-Side True-Net-Cost Matrix</h3>
+                <p class="muted">Normalized to a full academic year (per-semester offers automatically doubled).</p>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="compare-table-caption" class="table-wrapper">
+              <table id="compare-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Offer / Metric</th>
+                    <th scope="col">Annual COA</th>
+                    <th scope="col">Free Gift Aid</th>
+                    <th scope="col">Disguised Aid</th>
+                    <th scope="col">True Net / Yr</th>
+                    <th scope="col">Grad Debt</th>
+                    <th scope="col">10-Yr NPV</th>
+                    <th scope="col">Grade</th>
+                  </tr>
+                </thead>
+                <tbody id="compare-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <div id="trap-detail-list" class="trap-detail-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: 4-YR COST & 10-YR ROI -->
+      <div id="panel-roi" role="tabpanel" aria-labelledby="tab-roi" hidden="until-found" class="tab-panel">
+        <div class="panel-inner">
+          <div class="section-head">
+            <div>
+              <h2>Multi-Year Cost &amp; 10-Year Repayment Simulator</h2>
+              <p class="muted">Models tuition inflation, non-renewable Year-1 grants, origination fees, and in-school unsubsidized compounding.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Chart mode">
+              <button type="button" id="btn-chart-roi" class="seg-btn active" aria-pressed="true">Cumulative ROI</button>
+              <button type="button" id="btn-chart-balance" class="seg-btn" aria-pressed="false">Loan Balance</button>
+            </div>
+          </div>
+
+          <div class="sim-layout">
+            <aside class="card controls-card" aria-label="Projection assumptions">
+              <h3>Assumptions</h3>
+
+              <label class="field">
+                <span class="field-row">
+                  <span>Repayment plan</span>
+                </span>
+                <select id="ctrl-plan">
+                  <option value="standard">Standard 10-Year Fixed</option>
+                  <option value="extended20">Extended 20-Year Fixed</option>
+                  <option value="idr">IDR / Income-Driven (10% discretionary)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-row">
+                  <span>Tuition inflation / yr</span>
+                  <strong id="val-inflation" class="mono">3.0%</strong>
+                </span>
+                <input type="range" id="ctrl-inflation" min="0" max="8" step="0.5" value="3">
+              </label>
+
+              <label class="field">
+                <span class="field-row">
+                  <span>Starting salary multiplier</span>
+                  <strong id="val-salary-mult" class="mono">100%</strong>
+                </span>
+                <input type="range" id="ctrl-salary-mult" min="60" max="140" step="5" value="100">
+              </label>
+
+              <label class="field">
+                <span class="field-row">
+                  <span>Extra monthly payment</span>
+                  <strong id="val-extra" class="mono">$0/mo</strong>
+                </span>
+                <input type="range" id="ctrl-extra" min="0" max="1000" step="50" value="0">
+              </label>
+
+              <label class="field">
+                <span class="field-row">
+                  <span>NPV discount rate</span>
+                  <strong id="val-discount" class="mono">5.0%</strong>
+                </span>
+                <input type="range" id="ctrl-discount" min="2" max="9" step="0.5" value="5">
+              </label>
+
+              <p class="fine-print">
+                Origination fees follow FY25-26 federal rates (1.057% Direct Sub/Unsub, 4.228% PLUS). Baseline non-degree earnings: $42,000/yr growing 3%/yr.
+              </p>
+            </aside>
+
+            <div class="sim-main">
+              <article class="card chart-card">
+                <div class="card-head">
+                  <div>
+                    <h3 id="roi-chart-title">10-Year Cumulative Net Earnings Advantage</h3>
+                    <p id="roi-chart-subtitle" class="muted">Earnings lift over $42k baseline minus foregone in-school wages, family cash, and loan payments. Crossing $0 marks full break-even.</p>
+                  </div>
+                </div>
+                <div id="roi-chart-slot" class="chart-slot"></div>
+              </article>
+
+              <article class="card table-card">
+                <div class="card-head">
+                  <h3 id="roi-table-caption">Debt Stress, Break-Even &amp; Repayment Comparison</h3>
+                </div>
+                <div tabindex="0" role="region" aria-labelledby="roi-table-caption" class="table-wrapper">
+                  <table id="roi-table" class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Offer</th>
+                        <th scope="col">Grad Bal.</th>
+                        <th scope="col">Int. + Fees</th>
+                        <th scope="col">Monthly</th>
+                        <th scope="col">Total Paid</th>
+                        <th scope="col">Debt/Pay</th>
+                        <th scope="col">Break-Even</th>
+                        <th scope="col">Stress</th>
+                      </tr>
+                    </thead>
+                    <tbody id="roi-tbody"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: GRADBUDDY OPTIMIZER -->
+      <div id="panel-gradbuddy" role="tabpanel" aria-labelledby="tab-gradbuddy" hidden="until-found" class="tab-panel">
+        <div class="panel-inner">
+          <div class="section-head">
+            <div>
+              <h2>Live GradBuddy MILP Optimizer &amp; Grant Benchmark</h2>
+              <p class="muted">Calls <code>https://plan.gradbuddy.io/v1/plan</code> (<code>partner: "aidlens-college"</code>) directly from your browser with graceful local fallback.</p>
+            </div>
+            <div class="toolbar-inline">
+              <button type="button" id="btn-open-wire-tab" class="btn btn-secondary btn-sm">Inspect Wire Log</button>
+            </div>
+          </div>
+
+          <div class="gb-grid">
+            <article class="card">
+              <h3>1. Optimize Borrowing Strategy</h3>
+              <p class="muted">Sends the exact decoded financial aid offer (<code>fill_defaults: false</code>) to GradBuddy's <code>highs-wasm</code> solver.</p>
+
+              <div class="form-row-2">
+                <label class="field">
+                  <span>Offer to optimize</span>
+                  <select id="gb-offer-select"></select>
+                </label>
+                <label class="field">
+                  <span>Federal repayment mode</span>
+                  <select id="gb-plan-select">
+                    <option value="standard">Standard</option>
+                    <option value="rap">RAP (income-based)</option>
+                    <option value="rap_forgiveness">RAP + forgiveness</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="toolbar-inline">
+                <button type="button" id="btn-run-optimize" class="btn btn-primary">Run GradBuddy Optimizer</button>
+                <button type="button" id="btn-sync-salary" class="btn btn-secondary btn-sm">Fetch 2031 Major Pay</button>
+              </div>
+
+              <div id="gb-plan-output" class="gb-output" aria-live="polite">
+                <p class="muted">Click "Run GradBuddy Optimizer" to compute the minimum-cost borrowing schedule and generate a signed GradBuddy share link.</p>
+              </div>
+            </article>
+
+            <article class="card">
+              <h3>2. Income Grant Shortfall Check</h3>
+              <p class="muted">Queries GradBuddy's institutional model (<code>fill_defaults: true</code>) to see whether this school's gift aid underpays for your household income.</p>
+
+              <div class="form-row-2">
+                <label class="field">
+                  <span>Annual family income (pre-tax)</span>
+                  <input type="number" id="gb-income-input" min="0" max="500000" step="2000" value="75000">
+                </label>
+                <label class="field">
+                  <span>Home state (2-letter)</span>
+                  <input type="text" id="gb-state-input" maxlength="2" value="CA" placeholder="MN">
+                </label>
+              </div>
+
+              <div class="toolbar-inline">
+                <button type="button" id="btn-run-benchmark" class="btn btn-primary">Check Grant Benchmark</button>
+              </div>
+
+              <div id="gb-bench-output" class="gb-output" aria-live="polite">
+                <p class="muted">Use this shortfall estimate to back up your financial aid appeal letter with school-specific benchmark data.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: APPEAL LETTER -->
+      <div id="panel-appeal" role="tabpanel" aria-labelledby="tab-appeal" hidden="until-found" class="tab-panel">
+        <div class="panel-inner">
+          <div class="section-head">
+            <div>
+              <h2>Competing-Offer Financial Aid Appeal Generator</h2>
+              <p class="muted">Produces a plain, numbers-backed reconsideration letter citing true net-price gaps, non-renewable grants, and optional GradBuddy benchmarks.</p>
+            </div>
+            <div class="toolbar-inline">
+              <button type="button" id="btn-copy-appeal" class="btn btn-primary btn-sm">Copy Letter</button>
+              <button type="button" id="btn-dl-txt" class="btn btn-secondary btn-sm">Download .txt</button>
+              <button type="button" id="btn-dl-md" class="btn btn-secondary btn-sm">Download .md</button>
+              <button type="button" id="btn-dl-json" class="btn btn-ghost btn-sm">Full JSON</button>
+            </div>
+          </div>
+
+          <div class="appeal-layout">
+            <aside class="card controls-card">
+              <h3>Letter Inputs</h3>
+
+              <label class="field">
+                <span>School to appeal</span>
+                <select id="appeal-target"></select>
+              </label>
+
+              <label class="field">
+                <span>Competing offer</span>
+                <select id="appeal-competitor"></select>
+              </label>
+
+              <label class="field">
+                <span>Your name</span>
+                <input type="text" id="appeal-student-name" value="Alex Rivera" maxlength="80">
+              </label>
+
+              <label class="field">
+                <span>Academic term</span>
+                <input type="text" id="appeal-term" value="2026-2027 Academic Year" maxlength="60">
+              </label>
+
+              <label class="field">
+                <span>Special circumstance (optional)</span>
+                <textarea id="appeal-notes" rows="4" placeholder="e.g., Recent household income drop, medical bills, sibling starting college..."></textarea>
+              </label>
+            </aside>
+
+            <article class="card appeal-preview-card">
+              <div class="card-head">
+                <h3>Generated Appeal Draft</h3>
+                <span id="appeal-status" class="muted mono" aria-live="polite"></span>
+              </div>
+              <pre id="appeal-preview" class="appeal-preview"></pre>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="live-announcer" class="sr-only" aria-live="polite"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>AidLens is an open-source MIT project built for Cosmo Hacks 2026 (College+ Division &amp; GradBuddy Track). Zero trackers, zero external font CDNs.</p>
+      <p>
+        <a href="https://uat.gradbuddy.io/developers" target="_blank" rel="noopener noreferrer">GradBuddy Plan API</a>
+        ·
+        <a href="https://github.com/baijl9924/aidlens-college" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+      </p>
+    </div>
+  </footer>
+
+  <!-- NATIVE MODAL: PASTE / ADD OFFER LETTER -->
+  <dialog id="paste-dialog" closedby="any" aria-labelledby="paste-dialog-title">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <h2 id="paste-dialog-title">Decode Financial Aid Offer Letter</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-paste-close" aria-label="Close dialog">Close</button>
+      </div>
+      <p class="muted">Paste raw text from a PDF or portal screenshot. Per-semester lines, one-time grants, work-study, and disguised PLUS/private loans are detected automatically.</p>
+
+      <div class="toolbar-inline preset-chips">
+        <span class="muted">Load example:</span>
+        <button type="button" class="btn btn-secondary btn-sm" data-sample="bu">Boston Univ (Trap)</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sample="umich">UMich (Semester x2)</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sample="umn">UMN (Clean)</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sample="cmu_ms">CMU MS (Grad)</button>
+      </div>
+
+      <label class="field">
+        <span>Raw offer letter text</span>
+        <textarea id="paste-textarea" rows="9" placeholder="Example:&#10;State University&#10;Tuition and Fees: $28,400&#10;Room and Board: $14,200&#10;Merit Scholarship (Renewable): $8,000&#10;Federal Direct Unsubsidized Loan: $5,500&#10;Parent PLUS Loan: $19,100&#10;Total Financial Aid Package: $32,600"></textarea>
+      </label>
+
+      <div class="form-row-3">
+        <label class="field">
+          <span>School label (optional)</span>
+          <input type="text" id="paste-name" placeholder="Auto-detected">
+        </label>
+        <label class="field">
+          <span>Starting salary ($/yr)</span>
+          <input type="number" id="paste-salary" min="15000" max="500000" step="1000" value="82000">
+        </label>
+        <label class="field">
+          <span>Family cash ($/yr)</span>
+          <input type="number" id="paste-family" min="0" max="200000" step="500" value="3000">
+        </label>
+      </div>
+
+      <div id="paste-preview" class="paste-preview" aria-live="polite"></div>
+
+      <div class="dialog-actions">
+        <button type="button" id="btn-paste-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-paste-add" class="btn btn-primary">Add Offer to Comparison</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- NATIVE MODAL: GRADBUDDY WIRE LOG -->
+  <dialog id="wire-dialog" closedby="any" aria-labelledby="wire-dialog-title">
+    <div class="dialog-body">
+      <div class="dialog-head">
+        <h2 id="wire-dialog-title">GradBuddy Plan API Inspector</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-wire-close" aria-label="Close dialog">Close</button>
+      </div>
+      <p class="muted">
+        Endpoint: <code>https://plan.gradbuddy.io</code> · OpenAPI 3.1:
+        <a href="https://plan.gradbuddy.io/openapi.yaml" target="_blank" rel="noopener noreferrer">openapi.yaml</a>
+      </p>
+
+      <div class="wire-controls">
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-force-offline">
+          <span>Force offline deterministic fallback mode</span>
+        </label>
+        <div class="toolbar-inline">
+          <button type="button" id="btn-reprobe" class="btn btn-secondary btn-sm">Ping /health</button>
+          <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
+        </div>
+      </div>
+
+      <div id="wire-health-summary" class="wire-health"></div>
+      <div id="wire-log-entries" class="wire-log"></div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

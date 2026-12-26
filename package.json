@@ -1,0 +1,11 @@
+{
+  "name": "aidlens-college",
+  "version": "1.0.0",
+  "description": "Financial aid award letter decoder, disguised-loan detector, 10-year ROI engine, and live GradBuddy Plan API optimizer.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check src/presets.js && node --check src/parser.js && node --check src/finance.js && node --check src/gradbuddy.js && node --check src/appeal.js && node --check src/charts.js && node --check src/app.js"
+  }
+}

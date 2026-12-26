@@ -1,0 +1,10 @@
+node_modules/
+_site/
+.cache/
+*.log
+.DS_Store
+__pycache__/
+tmp/
+demo_raw/
+*.webm
+frames/
